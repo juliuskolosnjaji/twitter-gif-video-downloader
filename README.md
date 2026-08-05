@@ -1,5 +1,8 @@
 # Twitter/X Video & GIF Downloader
 
+> **Just want to install it?** See [INSTALL.md](INSTALL.md) for the
+> point-and-click instructions using the latest [release](../../releases/latest).
+
 A Chrome/Firefox extension that adds a small ⬇ button to any tweet with a
 video or GIF, letting you download it as either:
 
