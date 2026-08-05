@@ -2,3 +2,5 @@ dist/
 *.bak
 node_modules/
 .DS_Store
+.env
+web-ext-artifacts/

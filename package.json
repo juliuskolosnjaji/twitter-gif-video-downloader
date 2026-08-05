@@ -1,0 +1,11 @@
+{
+  "name": "twitter-video-gif-downloader",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "sign:firefox": "powershell -ExecutionPolicy Bypass -File scripts/sign-firefox.ps1"
+  },
+  "devDependencies": {
+    "web-ext": "^8.3.0"
+  }
+}

@@ -10,36 +10,48 @@ Grab the latest zips from the [Releases page](../../releases/latest):
 
 ## Chrome / Edge / Brave / any Chromium browser
 
-1. Download `twitter-video-gif-downloader-chrome-vX.Y.Z.zip` and unzip it
-   somewhere permanent (don't delete the folder afterwards — Chrome loads
-   the extension from it every time it starts).
-2. Go to `chrome://extensions` (Edge: `edge://extensions`).
-3. Turn on **Developer mode** (top-right toggle).
-4. Click **Load unpacked** and select the unzipped folder.
-5. The extension icon appears in your toolbar and the ⬇ button will show up
+Chrome's "Load unpacked" (developer mode) always reads the extension live
+from a folder on disk — there's no way around keeping that folder, short of
+publishing to the Chrome Web Store (which needs a paid developer account).
+So: unzip it to a permanent location, not a temp/Downloads folder you'll
+clean out later.
+
+1. Download `twitter-video-gif-downloader-chrome-vX.Y.Z.zip`.
+2. Unzip it somewhere permanent — e.g. `C:\Users\<you>\Apps\twitter-video-gif-downloader`
+   (avoid `Downloads` or any folder you periodically empty).
+3. Go to `chrome://extensions` (Edge: `edge://extensions`).
+4. Turn on **Developer mode** (top-right toggle).
+5. Click **Load unpacked** and select the unzipped folder.
+6. The extension icon appears in your toolbar and the ⬇ button will show up
    on tweets with video/GIF on `x.com` / `twitter.com`.
 
-To update later: download the new zip, unzip over the old folder, then click
-the refresh icon on the extension's card at `chrome://extensions`.
+To update later: download the new zip, unzip it **over the same folder**
+(replacing the old files), then click the refresh icon on the extension's
+card at `chrome://extensions`. Only delete the folder if you're
+uninstalling for good — deleting it while the extension is still loaded
+will break it.
 
 ## Firefox
 
-Firefox only runs *signed* extensions permanently. This build isn't signed
-(that requires submitting to Mozilla's AMO review), so it can be loaded as a
-**temporary add-on** — fully functional, but it unloads when Firefox closes
-and needs to be reloaded each session. This is the standard way to run
-unsigned/local Firefox extensions.
+The `.xpi` file attached to the release is **signed by Mozilla for
+self-distribution**. Unlike Chrome, Firefox actually installs this
+permanently — once installed, you can delete the downloaded file and the
+extension keeps working after restarts, same as any Firefox add-on.
 
-1. Download `twitter-video-gif-downloader-firefox-vX.Y.Z.zip` and unzip it
-   somewhere.
-2. Go to `about:debugging#/runtime/this-firefox`.
-3. Click **Load Temporary Add-on…**.
-4. Select the `manifest.json` file inside the unzipped folder.
-5. Visit `x.com` / `twitter.com` and test the ⬇ button.
+1. Download `twitter-video-gif-downloader-firefox-vX.Y.Z.xpi` from the
+   release.
+2. Open Firefox, go to `about:addons`, click the gear icon → **Install
+   Add-on From File…**, and select the downloaded `.xpi`.
+   (Or just drag the `.xpi` file into a Firefox window.)
+3. Confirm the install prompt.
+4. Visit `x.com` / `twitter.com` and test the ⬇ button.
 
-Since it unloads on restart, if you want it always available you'd need to
-repeat step 2–4 after each Firefox restart, or self-host/sign it via AMO
-(a separate, optional step not covered here).
+If you'd rather test an unsigned/dev build instead of the signed release
+(e.g. after editing the source), use the `.zip` build as a **temporary
+add-on** via `about:debugging#/runtime/this-firefox` → **Load Temporary
+Add-on…** → select the `manifest.json` inside it. Temporary add-ons unload
+on Firefox restart, which is why the signed `.xpi` is the recommended path
+for normal use.
 
 ## Using it
 
