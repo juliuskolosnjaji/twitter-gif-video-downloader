@@ -4,9 +4,10 @@ This extension isn't published on the Chrome Web Store or Firefox Add-ons
 (AMO), so it's installed manually from the release zip. That's normal for a
 personal/open-source extension — it just means a couple of extra clicks.
 
-Grab the latest zips from the [Releases page](../../releases/latest):
+Grab the latest files from the [Releases page](../../releases/latest):
 - `twitter-video-gif-downloader-chrome-vX.Y.Z.zip`
-- `twitter-video-gif-downloader-firefox-vX.Y.Z.zip`
+- `twitter-video-gif-downloader-firefox-vX.Y.Z-signed.xpi` (Firefox, permanent install)
+- `twitter-video-gif-downloader-firefox-vX.Y.Z.zip` (Firefox, unsigned dev build)
 
 ## Chrome / Edge / Brave / any Chromium browser
 
@@ -38,7 +39,7 @@ self-distribution**. Unlike Chrome, Firefox actually installs this
 permanently — once installed, you can delete the downloaded file and the
 extension keeps working after restarts, same as any Firefox add-on.
 
-1. Download `twitter-video-gif-downloader-firefox-vX.Y.Z.xpi` from the
+1. Download `twitter-video-gif-downloader-firefox-vX.Y.Z-signed.xpi` from the
    release.
 2. Open Firefox, go to `about:addons`, click the gear icon → **Install
    Add-on From File…**, and select the downloaded `.xpi`.
