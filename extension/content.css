@@ -1,0 +1,73 @@
+.tvgd-button-wrap {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 50;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+}
+
+.tvgd-main-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(15, 20, 25, 0.75);
+  color: #fff;
+  font-size: 14px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tvgd-main-btn:hover {
+  background: rgba(29, 155, 240, 0.9);
+}
+
+.tvgd-menu {
+  display: none;
+  position: absolute;
+  top: 38px;
+  right: 0;
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+  overflow: hidden;
+  min-width: 140px;
+}
+
+.tvgd-menu.tvgd-open {
+  display: block;
+}
+
+.tvgd-option {
+  display: block;
+  width: 100%;
+  padding: 10px 14px;
+  border: none;
+  background: #fff;
+  color: #0f1419;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tvgd-option:hover {
+  background: #f0f3f4;
+}
+
+.tvgd-toast {
+  position: absolute;
+  top: 38px;
+  right: 0;
+  background: rgba(15, 20, 25, 0.9);
+  color: #fff;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.tvgd-toast-error {
+  background: rgba(220, 40, 40, 0.95);
+}
