@@ -33,12 +33,23 @@ function extractTweetId(article, videoEl) {
   return urlMatch ? urlMatch[1] : null;
 }
 
-function findVideoElements(article) {
-  const players = Array.from(article.querySelectorAll('[data-testid="videoPlayer"]'));
-  if (players.length > 0) return players;
+function findTweetContainer(videoEl) {
+  const semantic = videoEl.closest('article, [role="article"]');
+  if (semantic) return semantic;
 
-  const fallback = Array.from(article.querySelectorAll('video, [data-testid="videoComponent"]'));
-  return fallback.filter((el) => !el.closest('[data-testid="videoPlayer"]'));
+  // Fallback: walk up to the nearest ancestor that contains a tweet status link.
+  for (let el = videoEl.parentElement; el && el !== document.body; el = el.parentElement) {
+    if (el.querySelector('a[href*="/status/"]')) return el;
+  }
+  return null;
+}
+
+function findAnchor(videoEl, tweetContainer) {
+  const player = videoEl.closest('[data-testid="videoPlayer"], div[role="group"], div[aria-labelledby]');
+  if (player && (!tweetContainer || tweetContainer.contains(player))) {
+    return player;
+  }
+  return videoEl.parentElement || tweetContainer;
 }
 
 function createButton() {
@@ -77,24 +88,21 @@ function closeAllMenus(exceptMenu = null) {
   });
 }
 
-function attachButtons(article) {
-  const videoEls = findVideoElements(article);
-  if (videoEls.length === 0) return;
+function scanVideos() {
+  const videos = Array.from(document.querySelectorAll("video"));
+  if (videos.length === 0) return;
 
   const indexByTweetId = new Map();
   const seenAnchors = new Set();
 
-  for (const videoEl of videoEls) {
-    const mediaContainer = videoEl.closest(
-      'div[aria-labelledby], div[data-testid="videoPlayer"]'
-    ) || videoEl.parentElement;
-
-    const anchor = mediaContainer || article;
-    if (seenAnchors.has(anchor)) continue;
-    seenAnchors.add(anchor);
-
-    const tweetId = extractTweetId(article, videoEl);
+  for (const videoEl of videos) {
+    const tweetContainer = findTweetContainer(videoEl);
+    const tweetId = extractTweetId(tweetContainer || document.body, videoEl);
     if (!tweetId) continue;
+
+    const anchor = findAnchor(videoEl, tweetContainer);
+    if (!anchor || seenAnchors.has(anchor)) continue;
+    seenAnchors.add(anchor);
 
     const mediaIndex = indexByTweetId.get(tweetId) || 0;
     indexByTweetId.set(tweetId, mediaIndex + 1);
@@ -171,7 +179,7 @@ function scheduleScan() {
   scanScheduled = true;
   requestAnimationFrame(() => {
     scanScheduled = false;
-    document.querySelectorAll('article[data-testid="tweet"]').forEach(attachButtons);
+    scanVideos();
   });
 }
 

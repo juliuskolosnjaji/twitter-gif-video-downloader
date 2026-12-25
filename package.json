@@ -1,7 +1,7 @@
 {
   "name": "twitter-video-gif-downloader",
   "private": true,
-  "version": "1.0.2",
+  "version": "1.0.3",
   "scripts": {
     "package": "bash scripts/package.sh",
     "package:win": "powershell -ExecutionPolicy Bypass -File scripts/package.ps1",

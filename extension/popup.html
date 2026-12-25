@@ -80,6 +80,29 @@
     color: #1d9bf0;
     text-align: right;
   }
+  .perm-banner {
+    display: none;
+    margin-bottom: 10px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: rgba(29, 155, 240, 0.12);
+    font-size: 12px;
+    line-height: 1.4;
+  }
+  .perm-banner.visible { display: block; }
+  .perm-btn {
+    margin-top: 6px;
+    width: 100%;
+    padding: 6px 10px;
+    border: none;
+    border-radius: 6px;
+    background: #1d9bf0;
+    color: #fff;
+    font-weight: 600;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .perm-btn:hover { background: #1a8cd8; }
 </style>
 </head>
 <body>
@@ -87,6 +110,10 @@
     <img src="icons/icon-48.png" alt="" />
     Twitter/X Video &amp; GIF
   </h1>
+  <div class="perm-banner" id="permBanner">
+    Site permissions are required to show download buttons on X/Twitter.
+    <button class="perm-btn" id="grantPermBtn" type="button">Grant X / Twitter Permissions</button>
+  </div>
   <p class="hint">Click the <code>⬇</code> button on any tweet video or GIF to download as MP4 or animated GIF.</p>
   <hr class="divider" />
 

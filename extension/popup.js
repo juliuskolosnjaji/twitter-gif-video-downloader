@@ -1,22 +1,56 @@
 import { getSettings, saveSettings } from "./lib/settings.js";
 
+const RUNTIME = typeof browser !== "undefined" ? browser : chrome;
+const REQUIRED_ORIGINS = [
+  "https://twitter.com/*",
+  "https://x.com/*",
+  "https://*.twimg.com/*",
+  "https://cdn.syndication.twimg.com/*",
+];
+
 const gifMaxWidthEl = document.getElementById("gifMaxWidth");
 const gifFpsEl = document.getElementById("gifFps");
 const gifMaxDurationEl = document.getElementById("gifMaxDurationSec");
 const saveAsEl = document.getElementById("saveAs");
 const statusEl = document.getElementById("status");
+const permBanner = document.getElementById("permBanner");
+const grantPermBtn = document.getElementById("grantPermBtn");
 
 let statusTimer = null;
 
-function flashSaved() {
-  statusEl.textContent = "Saved";
+function flashStatus(msg) {
+  statusEl.textContent = msg;
   if (statusTimer) clearTimeout(statusTimer);
   statusTimer = setTimeout(() => {
     statusEl.textContent = "";
-  }, 1500);
+  }, 2000);
+}
+
+async function checkPermissions() {
+  if (!RUNTIME?.permissions?.contains) return;
+  try {
+    const hasAll = await RUNTIME.permissions.contains({ origins: REQUIRED_ORIGINS });
+    permBanner.classList.toggle("visible", !hasAll);
+  } catch {
+    // Ignore if browser doesn't expose host permission checks
+  }
 }
 
 async function init() {
+  await checkPermissions();
+
+  grantPermBtn?.addEventListener("click", async () => {
+    try {
+      const granted = await RUNTIME.permissions.request({ origins: REQUIRED_ORIGINS });
+      if (granted) {
+        permBanner.classList.remove("visible");
+        flashStatus("Permissions granted — reload X tab");
+      }
+    } catch {
+      flashStatus("Open Add-ons → Permissions to enable");
+    }
+  });
+
   const settings = await getSettings();
   gifMaxWidthEl.value = String(settings.gifMaxWidth);
   gifFpsEl.value = String(settings.gifFps);
@@ -30,7 +64,7 @@ async function init() {
       gifMaxDurationSec: Number(gifMaxDurationEl.value),
       saveAs: saveAsEl.checked,
     });
-    flashSaved();
+    flashStatus("Saved");
   };
 
   gifMaxWidthEl.addEventListener("change", onChange);
