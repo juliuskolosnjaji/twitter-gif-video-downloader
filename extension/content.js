@@ -9,28 +9,48 @@ RUNTIME.runtime.onMessage.addListener((msg) => {
   }
 });
 
-function extractTweetIdFromContainer(container) {
+function extractTweetInfoFromContainer(container) {
   if (!container) return null;
   const timeLink = container.querySelector('a[href*="/status/"] time')?.closest("a");
   const link = timeLink || container.querySelector('a[href*="/status/"]');
-  const match = link?.getAttribute("href")?.match(/\/status\/(\d+)/);
-  return match ? match[1] : null;
+  const href = link?.getAttribute("href");
+  if (!href) return null;
+  const match = href.match(/^\/?([A-Za-z0-9_]{1,30})\/status\/(\d+)/);
+  if (match) return { authorHandle: match[1], tweetId: match[2] };
+  const idMatch = href.match(/\/status\/(\d+)/);
+  return idMatch ? { authorHandle: null, tweetId: idMatch[1] } : null;
 }
 
-function extractTweetId(article, videoEl) {
+function extractTweetInfo(article, videoEl) {
   // If the video lives inside an embedded quote tweet, prefer that quote's status link.
   const quoteBox = videoEl?.closest('div[role="link"]');
   if (quoteBox && article.contains(quoteBox)) {
-    const quotedId = extractTweetIdFromContainer(quoteBox);
-    if (quotedId) return quotedId;
+    const quoted = extractTweetInfoFromContainer(quoteBox);
+    if (quoted) return quoted;
   }
 
-  const directId = extractTweetIdFromContainer(article);
-  if (directId) return directId;
+  const direct = extractTweetInfoFromContainer(article);
+  if (direct) return direct;
 
   // Fallback for focal tweets on status detail pages where <time> may not be wrapped in <a>.
-  const urlMatch = window.location.pathname.match(/\/status\/(\d+)/);
-  return urlMatch ? urlMatch[1] : null;
+  const pathMatch = window.location.pathname.match(/^\/([A-Za-z0-9_]{1,30})\/status\/(\d+)/);
+  if (pathMatch) return { authorHandle: pathMatch[1], tweetId: pathMatch[2] };
+  const idMatch = window.location.pathname.match(/\/status\/(\d+)/);
+  return idMatch ? { authorHandle: null, tweetId: idMatch[1] } : null;
+}
+
+function getDirectMp4Url(videoEl) {
+  const candidates = [
+    videoEl.currentSrc,
+    videoEl.getAttribute("src"),
+    videoEl.querySelector("source")?.getAttribute("src"),
+  ];
+  for (const url of candidates) {
+    if (typeof url === "string" && /^https:\/\/[^/]*twimg\.com\/.*\.mp4(\?|$)/i.test(url)) {
+      return url;
+    }
+  }
+  return null;
 }
 
 function findTweetContainer(videoEl) {
@@ -97,8 +117,9 @@ function scanVideos() {
 
   for (const videoEl of videos) {
     const tweetContainer = findTweetContainer(videoEl);
-    const tweetId = extractTweetId(tweetContainer || document.body, videoEl);
-    if (!tweetId) continue;
+    const info = extractTweetInfo(tweetContainer || document.body, videoEl);
+    if (!info) continue;
+    const { tweetId, authorHandle } = info;
 
     const anchor = findAnchor(videoEl, tweetContainer);
     if (!anchor || seenAnchors.has(anchor)) continue;
@@ -142,6 +163,7 @@ function scanVideos() {
 
         const format = opt.getAttribute("data-format");
         const requestId = `tvgd_${Date.now()}_${nextRequestSeq++}`;
+        const directMp4Url = getDirectMp4Url(videoEl);
         showToast(btn, format === "gif" ? "Preparing GIF…" : "Downloading…", { persistent: true });
 
         activeProgressHandlers.set(requestId, (text) => {
@@ -152,6 +174,8 @@ function scanVideos() {
           const resp = await RUNTIME.runtime.sendMessage({
             type: "DOWNLOAD_REQUEST",
             tweetId,
+            authorHandle,
+            directMp4Url,
             format,
             mediaIndex,
             requestId,

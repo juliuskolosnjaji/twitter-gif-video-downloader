@@ -77,15 +77,25 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 });
 
-async function handleDownload({ tweetId, format, mediaIndex = 0, requestId }, sender) {
-  const [mediaItems, settings] = await Promise.all([
-    fetchTweetMedia(tweetId),
-    getSettings(),
-  ]);
-  const safeIndex = Math.max(0, Math.min(Number(mediaIndex) || 0, mediaItems.length - 1));
-  const media = mediaItems[safeIndex];
-  const mp4Url = bestMp4Url(media);
-  const baseName = buildBaseName(tweetId, media.authorHandle, safeIndex, mediaItems.length);
+async function handleDownload({ tweetId, authorHandle, directMp4Url, format, mediaIndex = 0, requestId }, sender) {
+  const settings = await getSettings();
+  let mp4Url;
+  let resolvedHandle = authorHandle || null;
+  let totalItems = 1;
+  let safeIndex = Math.max(0, Number(mediaIndex) || 0);
+
+  if (typeof directMp4Url === "string" && /^https:\/\/[^/]*twimg\.com\//.test(directMp4Url)) {
+    mp4Url = directMp4Url;
+  } else {
+    const mediaItems = await fetchTweetMedia(tweetId);
+    totalItems = mediaItems.length;
+    safeIndex = Math.max(0, Math.min(safeIndex, mediaItems.length - 1));
+    const media = mediaItems[safeIndex];
+    mp4Url = bestMp4Url(media);
+    resolvedHandle = media.authorHandle || resolvedHandle;
+  }
+
+  const baseName = buildBaseName(tweetId, resolvedHandle, safeIndex, totalItems);
 
   if (format === "mp4") {
     await chrome.downloads.download({

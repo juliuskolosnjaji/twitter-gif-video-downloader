@@ -6,6 +6,7 @@ const REQUIRED_ORIGINS = [
   "https://x.com/*",
   "https://*.twimg.com/*",
   "https://cdn.syndication.twimg.com/*",
+  "https://api.fxtwitter.com/*",
 ];
 
 const gifMaxWidthEl = document.getElementById("gifMaxWidth");

@@ -97,11 +97,70 @@ function extractItemsFromTweet(data) {
   return items;
 }
 
-export async function fetchTweetMedia(tweetId) {
-  if (!/^\d+$/.test(String(tweetId))) {
-    throw new Error("Invalid tweet ID.");
+function extractItemsFromFxTweet(tweet) {
+  if (!tweet || typeof tweet !== "object") return [];
+  const handle = tweet.author?.screen_name;
+  const authorHandle = typeof handle === "string" && /^[A-Za-z0-9_]{1,30}$/.test(handle) ? handle : null;
+  const rawVideos = Array.isArray(tweet.media?.videos)
+    ? tweet.media.videos
+    : (Array.isArray(tweet.media?.all)
+        ? tweet.media.all.filter((m) => m.type === "video" || m.type === "gif")
+        : []);
+
+  const items = [];
+  const seenUrls = new Set();
+
+  for (const v of rawVideos) {
+    const variants = [];
+    if (Array.isArray(v.variants)) {
+      for (const vr of v.variants) {
+        if ((vr.content_type === "video/mp4" || !vr.content_type) && vr.url && vr.url.includes(".mp4")) {
+          variants.push({ url: vr.url, bitrate: vr.bitrate || 0 });
+        }
+      }
+    }
+    if (v.url && !variants.some((vr) => vr.url === v.url)) {
+      variants.push({ url: v.url, bitrate: 0 });
+    }
+    variants.sort((a, b) => b.bitrate - a.bitrate);
+
+    if (!variants.length || seenUrls.has(variants[0].url)) continue;
+    seenUrls.add(variants[0].url);
+
+    items.push({
+      isGif: v.type === "gif" || v.type === "animated_gif",
+      authorHandle,
+      width: v.width || null,
+      height: v.height || null,
+      variants,
+    });
   }
 
+  return items;
+}
+
+async function fetchFromFxTwitter(tweetId) {
+  const url = `https://api.fxtwitter.com/status/${tweetId}`;
+  const res = await fetchWithRetry(url);
+  if (!res.ok) {
+    throw new Error(formatApiError(res.status));
+  }
+  const data = await res.json();
+  if (data?.code && data.code !== 200) {
+    throw new Error(formatApiError(data.code));
+  }
+  const tweet = data?.tweet;
+  let items = extractItemsFromFxTweet(tweet);
+  if (!items.length && tweet?.quote) {
+    items = extractItemsFromFxTweet(tweet.quote);
+  }
+  if (!items.length) {
+    throw new Error("No video or GIF found on this tweet.");
+  }
+  return items;
+}
+
+async function fetchFromSyndication(tweetId) {
   const token = computeToken(tweetId);
   const url = `https://cdn.syndication.twimg.com/tweet-result?id=${tweetId}&token=${token}`;
   const res = await fetchWithRetry(url);
@@ -123,6 +182,25 @@ export async function fetchTweetMedia(tweetId) {
     throw new Error("No video or GIF found on this tweet.");
   }
   return items;
+}
+
+export async function fetchTweetMedia(tweetId) {
+  if (!/^\d+$/.test(String(tweetId))) {
+    throw new Error("Invalid tweet ID.");
+  }
+
+  let fxError = null;
+  try {
+    return await fetchFromFxTwitter(tweetId);
+  } catch (err) {
+    fxError = err;
+  }
+
+  try {
+    return await fetchFromSyndication(tweetId);
+  } catch {
+    throw fxError;
+  }
 }
 
 export function bestMp4Url(mediaItem) {
