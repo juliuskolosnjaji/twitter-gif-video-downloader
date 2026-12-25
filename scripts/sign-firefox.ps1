@@ -21,7 +21,7 @@ $SignedDir = Join-Path $RootDir "release-assets"
 if (Test-Path $BuildDir) { Remove-Item -Recurse -Force $BuildDir }
 New-Item -ItemType Directory -Force -Path $BuildDir | Out-Null
 
-$commonFiles = @("content.js", "content.css", "popup.html", "lib")
+$commonFiles = @("content.js", "content.css", "popup.html", "popup.js", "icons", "lib")
 foreach ($f in $commonFiles) {
     Copy-Item -Recurse (Join-Path $SrcDir $f) "$BuildDir\"
 }

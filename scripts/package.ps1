@@ -12,7 +12,7 @@ if (Test-Path $DistDir) { Remove-Item -Recurse -Force $DistDir }
 New-Item -ItemType Directory -Force -Path "$DistDir\chrome" | Out-Null
 New-Item -ItemType Directory -Force -Path "$DistDir\firefox" | Out-Null
 
-$commonFiles = @("background.js", "content.js", "content.css", "offscreen.html", "offscreen.js", "popup.html", "lib")
+$commonFiles = @("background.js", "content.js", "content.css", "offscreen.html", "offscreen.js", "popup.html", "popup.js", "icons", "lib")
 
 # --- Chrome package ---
 foreach ($f in $commonFiles) {

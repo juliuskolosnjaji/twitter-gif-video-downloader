@@ -3,9 +3,8 @@
 // same width/height. Output: Uint8Array of a valid .gif file.
 //
 // Palette is built once via median-cut over sampled pixels from all frames,
-// then a coarse 16x16x16 RGB lookup table is precomputed so per-pixel
-// quantization during encoding is O(1) instead of a brute-force nearest
-// search against 256 colors.
+// then a 32x32x32 RGB lookup table (5 bits per channel) is precomputed so
+// per-pixel quantization during encoding is O(1) with minimal color banding.
 
 function medianCutPalette(samples, maxColors) {
   // samples: Uint8ClampedArray of RGBA, we only read R,G,B
@@ -70,13 +69,13 @@ function medianCutPalette(samples, maxColors) {
 }
 
 function buildLUT(palette) {
-  // 16x16x16 buckets (4 bits per channel), map each bucket center to the
+  // 32x32x32 buckets (5 bits per channel), map each bucket center to the
   // nearest palette entry once, up front.
-  const LUT = new Uint8Array(16 * 16 * 16);
-  for (let r = 0; r < 16; r++) {
-    for (let g = 0; g < 16; g++) {
-      for (let b = 0; b < 16; b++) {
-        const cr = r * 16 + 8, cg = g * 16 + 8, cb = b * 16 + 8;
+  const LUT = new Uint8Array(32 * 32 * 32);
+  for (let r = 0; r < 32; r++) {
+    for (let g = 0; g < 32; g++) {
+      for (let b = 0; b < 32; b++) {
+        const cr = r * 8 + 4, cg = g * 8 + 4, cb = b * 8 + 4;
         let best = 0, bestDist = Infinity;
         for (let p = 0; p < palette.length; p++) {
           const [pr, pg, pb] = palette[p];
@@ -84,7 +83,7 @@ function buildLUT(palette) {
           const d = dr * dr + dg * dg + db * db;
           if (d < bestDist) { bestDist = d; best = p; }
         }
-        LUT[(r << 8) | (g << 4) | b] = best;
+        LUT[(r << 10) | (g << 5) | b] = best;
       }
     }
   }
@@ -96,8 +95,8 @@ function quantizeFrame(rgba, LUT) {
   const out = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
     const o = i * 4;
-    const r = rgba[o] >> 4, g = rgba[o + 1] >> 4, b = rgba[o + 2] >> 4;
-    out[i] = LUT[(r << 8) | (g << 4) | b];
+    const r = rgba[o] >> 3, g = rgba[o + 1] >> 3, b = rgba[o + 2] >> 3;
+    out[i] = LUT[(r << 10) | (g << 5) | b];
   }
   return out;
 }

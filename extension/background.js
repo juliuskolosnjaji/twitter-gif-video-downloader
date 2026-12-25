@@ -1,4 +1,5 @@
 import { fetchTweetMedia, bestMp4Url } from "./lib/twitter-api.js";
+import { getSettings } from "./lib/settings.js";
 
 let creatingOffscreen = null;
 const pendingBlobUrls = new Map();
@@ -48,7 +49,21 @@ function safeFilename(name) {
   return name.replace(/[\\/:*?"<>|]/g, "_").slice(0, 120);
 }
 
+function buildBaseName(tweetId, authorHandle, mediaIndex, totalItems) {
+  const prefix = authorHandle ? `twitter_${authorHandle}_${tweetId}` : `twitter_${tweetId}`;
+  return totalItems > 1 ? `${prefix}_${mediaIndex + 1}` : prefix;
+}
+
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (msg?.type === "GIF_PROGRESS" && msg.tabId != null && msg.requestId) {
+    chrome.tabs.sendMessage(msg.tabId, {
+      type: "DOWNLOAD_PROGRESS",
+      requestId: msg.requestId,
+      text: msg.text,
+    }).catch(() => {});
+    return false;
+  }
+
   if (msg?.type === "DOWNLOAD_REQUEST") {
     (async () => {
       try {
@@ -62,17 +77,21 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 });
 
-async function handleDownload({ tweetId, format }, sender) {
-  const mediaItems = await fetchTweetMedia(tweetId);
-  const media = mediaItems[0];
+async function handleDownload({ tweetId, format, mediaIndex = 0, requestId }, sender) {
+  const [mediaItems, settings] = await Promise.all([
+    fetchTweetMedia(tweetId),
+    getSettings(),
+  ]);
+  const safeIndex = Math.max(0, Math.min(Number(mediaIndex) || 0, mediaItems.length - 1));
+  const media = mediaItems[safeIndex];
   const mp4Url = bestMp4Url(media);
-  const baseName = `twitter_${tweetId}`;
+  const baseName = buildBaseName(tweetId, media.authorHandle, safeIndex, mediaItems.length);
 
   if (format === "mp4") {
     await chrome.downloads.download({
       url: mp4Url,
       filename: `${safeFilename(baseName)}.mp4`,
-      saveAs: false,
+      saveAs: settings.saveAs,
     });
     return { ok: true };
   }
@@ -82,6 +101,13 @@ async function handleDownload({ tweetId, format }, sender) {
     const resp = await chrome.runtime.sendMessage({
       type: "CONVERT_TO_GIF",
       mp4Url,
+      requestId,
+      tabId: sender?.tab?.id ?? null,
+      gifOptions: {
+        maxWidth: settings.gifMaxWidth,
+        fps: settings.gifFps,
+        maxDurationSec: settings.gifMaxDurationSec,
+      },
     });
     if (!resp?.ok || !resp.blobUrl) {
       throw new Error(resp?.error || "GIF conversion failed");
@@ -92,7 +118,7 @@ async function handleDownload({ tweetId, format }, sender) {
       downloadId = await chrome.downloads.download({
         url: resp.blobUrl,
         filename: `${safeFilename(baseName)}.gif`,
-        saveAs: false,
+        saveAs: settings.saveAs,
       });
     } catch (err) {
       await revokeOffscreenBlobUrl(resp.blobUrl);

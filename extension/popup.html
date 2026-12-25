@@ -1,17 +1,129 @@
 <!doctype html>
-<html>
+<html lang="en">
 <head>
 <meta charset="utf-8" />
 <style>
-  body { width: 260px; font-family: -apple-system, Segoe UI, sans-serif; padding: 14px; color: #0f1419; }
-  h1 { font-size: 15px; margin: 0 0 8px; }
-  p { font-size: 12.5px; line-height: 1.5; color: #536471; margin: 0 0 8px; }
-  code { background: #f0f3f4; padding: 1px 4px; border-radius: 4px; }
+  :root {
+    color-scheme: light dark;
+  }
+  * { box-sizing: border-box; }
+  body {
+    width: 280px;
+    margin: 0;
+    padding: 14px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    font-size: 13px;
+    color: #0f1419;
+    background: #ffffff;
+  }
+  @media (prefers-color-scheme: dark) {
+    body { color: #e7e9ea; background: #15202b; }
+    .hint { color: #8b98a5; }
+    code { background: #22303c; color: #e7e9ea; }
+    select { background: #1e2732; color: #e7e9ea; border-color: #38444d; }
+    .divider { border-color: #2f3336; }
+  }
+  h1 {
+    font-size: 14.5px;
+    margin: 0 0 6px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  h1 img { width: 20px; height: 20px; }
+  .hint {
+    font-size: 12px;
+    line-height: 1.45;
+    color: #536471;
+    margin: 0 0 10px;
+  }
+  code {
+    background: #f0f3f4;
+    padding: 1px 4px;
+    border-radius: 4px;
+  }
+  .divider {
+    border: 0;
+    border-top: 1px solid #eff3f4;
+    margin: 10px 0;
+  }
+  .field {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+    gap: 10px;
+  }
+  .field label {
+    font-size: 12.5px;
+  }
+  select {
+    padding: 4px 6px;
+    border-radius: 6px;
+    border: 1px solid #cfd9de;
+    background: #fff;
+    color: #0f1419;
+    font-size: 12.5px;
+  }
+  .check-field {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+    font-size: 12.5px;
+    cursor: pointer;
+  }
+  .status {
+    margin-top: 8px;
+    min-height: 16px;
+    font-size: 11.5px;
+    color: #1d9bf0;
+    text-align: right;
+  }
 </style>
 </head>
 <body>
-  <h1>Twitter/X Video &amp; GIF Downloader</h1>
-  <p>Hover any tweet with a video or GIF and click the <code>⬇</code> button that appears on it. Choose MP4 or GIF.</p>
-  <p>GIF conversion happens locally in your browser and can take a few seconds for longer clips.</p>
+  <h1>
+    <img src="icons/icon-48.png" alt="" />
+    Twitter/X Video &amp; GIF
+  </h1>
+  <p class="hint">Click the <code>⬇</code> button on any tweet video or GIF to download as MP4 or animated GIF.</p>
+  <hr class="divider" />
+
+  <div class="field">
+    <label for="gifMaxWidth">GIF max width</label>
+    <select id="gifMaxWidth">
+      <option value="320">320 px (smaller)</option>
+      <option value="480">480 px (default)</option>
+      <option value="640">640 px (sharper)</option>
+    </select>
+  </div>
+
+  <div class="field">
+    <label for="gifFps">GIF frame rate</label>
+    <select id="gifFps">
+      <option value="8">8 fps</option>
+      <option value="10">10 fps (default)</option>
+      <option value="15">15 fps (smoother)</option>
+    </select>
+  </div>
+
+  <div class="field">
+    <label for="gifMaxDurationSec">GIF max length</label>
+    <select id="gifMaxDurationSec">
+      <option value="6">6 seconds</option>
+      <option value="12">12 seconds (default)</option>
+      <option value="20">20 seconds</option>
+      <option value="30">30 seconds</option>
+    </select>
+  </div>
+
+  <label class="check-field">
+    <input type="checkbox" id="saveAs" />
+    Ask where to save each file
+  </label>
+
+  <div class="status" id="status" aria-live="polite"></div>
+  <script type="module" src="popup.js"></script>
 </body>
 </html>

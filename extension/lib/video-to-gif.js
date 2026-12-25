@@ -9,6 +9,8 @@ export async function convertMp4UrlToGif(mp4Url, {
   maxDurationSec = 12,
   onProgress = () => {},
 } = {}) {
+  onProgress({ stage: "downloading", percent: 0 });
+
   // Fetch as a local blob first so <video> is same-origin (avoids CORS
   // canvas tainting) and seeking happens instantaneously from memory.
   const res = await fetch(mp4Url, { credentials: "omit" });
@@ -60,15 +62,21 @@ export async function convertMp4UrlToGif(mp4Url, {
     const delayCs = Math.round(100 / fps);
     const frames = [];
 
+    let lastPercent = -1;
     for (let i = 0; i < frameCount; i++) {
       const t = Math.min((i / frameCount) * duration, Math.max(0, rawDuration - 0.001));
       await seekTo(video, t);
       ctx.drawImage(video, 0, 0, width, height);
       const imgData = ctx.getImageData(0, 0, width, height);
       frames.push({ data: imgData.data, delayCs });
-      onProgress((i + 1) / frameCount);
+      const percent = Math.round(((i + 1) / frameCount) * 100);
+      if (percent !== lastPercent) {
+        lastPercent = percent;
+        onProgress({ stage: "extracting", percent });
+      }
     }
 
+    onProgress({ stage: "encoding", percent: 100 });
     const gifBytes = encodeGif({ width, height, frames, loop: true });
     return new Blob([gifBytes], { type: "image/gif" });
   } finally {

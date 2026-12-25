@@ -1,4 +1,13 @@
 const RUNTIME = typeof browser !== "undefined" ? browser : chrome;
+const activeProgressHandlers = new Map();
+let nextRequestSeq = 1;
+
+RUNTIME.runtime.onMessage.addListener((msg) => {
+  if (msg?.type === "DOWNLOAD_PROGRESS" && msg.requestId) {
+    const handler = activeProgressHandlers.get(msg.requestId);
+    if (handler) handler(msg.text);
+  }
+});
 
 function extractTweetIdFromContainer(container) {
   if (!container) return null;
@@ -24,8 +33,12 @@ function extractTweetId(article, videoEl) {
   return urlMatch ? urlMatch[1] : null;
 }
 
-function findVideoElement(article) {
-  return article.querySelector('[data-testid="videoPlayer"], video, [data-testid="videoComponent"]');
+function findVideoElements(article) {
+  const players = Array.from(article.querySelectorAll('[data-testid="videoPlayer"]'));
+  if (players.length > 0) return players;
+
+  const fallback = Array.from(article.querySelectorAll('video, [data-testid="videoComponent"]'));
+  return fallback.filter((el) => !el.closest('[data-testid="videoPlayer"]'));
 }
 
 function createButton() {
@@ -41,13 +54,21 @@ function createButton() {
   return wrap;
 }
 
-function showToast(container, text, isError) {
-  container.querySelectorAll(".tvgd-toast").forEach((el) => el.remove());
-  const toast = document.createElement("div");
+function showToast(container, text, { isError = false, persistent = false } = {}) {
+  let toast = container.querySelector(".tvgd-toast");
+  if (!toast) {
+    toast = document.createElement("div");
+    container.appendChild(toast);
+  }
+  if (toast._tvgdTimer) {
+    clearTimeout(toast._tvgdTimer);
+    toast._tvgdTimer = null;
+  }
   toast.className = "tvgd-toast" + (isError ? " tvgd-toast-error" : "");
   toast.textContent = text;
-  container.appendChild(toast);
-  setTimeout(() => toast.remove(), isError ? 5000 : 3000);
+  if (!persistent) {
+    toast._tvgdTimer = setTimeout(() => toast.remove(), isError ? 5000 : 3000);
+  }
 }
 
 function closeAllMenus(exceptMenu = null) {
@@ -56,70 +77,90 @@ function closeAllMenus(exceptMenu = null) {
   });
 }
 
-function attachButton(article) {
-  const videoEl = findVideoElement(article);
-  if (!videoEl) return;
+function attachButtons(article) {
+  const videoEls = findVideoElements(article);
+  if (videoEls.length === 0) return;
 
-  const mediaContainer = videoEl.closest(
-    'div[aria-labelledby], div[data-testid="videoPlayer"]'
-  ) || article.querySelector('[data-testid="videoPlayer"]')?.parentElement;
+  const indexByTweetId = new Map();
+  const seenAnchors = new Set();
 
-  const anchor = mediaContainer || article;
-  if (anchor.querySelector(".tvgd-button-wrap")) return;
+  for (const videoEl of videoEls) {
+    const mediaContainer = videoEl.closest(
+      'div[aria-labelledby], div[data-testid="videoPlayer"]'
+    ) || videoEl.parentElement;
 
-  const tweetId = extractTweetId(article, videoEl);
-  if (!tweetId) return;
+    const anchor = mediaContainer || article;
+    if (seenAnchors.has(anchor)) continue;
+    seenAnchors.add(anchor);
 
-  if (getComputedStyle(anchor).position === "static") {
-    anchor.style.position = "relative";
-  }
+    const tweetId = extractTweetId(article, videoEl);
+    if (!tweetId) continue;
 
-  const btn = createButton();
-  anchor.appendChild(btn);
+    const mediaIndex = indexByTweetId.get(tweetId) || 0;
+    indexByTweetId.set(tweetId, mediaIndex + 1);
 
-  const mainBtn = btn.querySelector(".tvgd-main-btn");
-  const menu = btn.querySelector(".tvgd-menu");
-  const options = btn.querySelectorAll(".tvgd-option");
-  let busy = false;
+    if (anchor.querySelector(":scope > .tvgd-button-wrap")) continue;
 
-  mainBtn.addEventListener("click", (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (busy) return;
-    closeAllMenus(menu);
-    menu.classList.toggle("tvgd-open");
-  });
+    if (getComputedStyle(anchor).position === "static") {
+      anchor.style.position = "relative";
+    }
 
-  options.forEach((opt) => {
-    opt.addEventListener("click", async (e) => {
+    const btn = createButton();
+    anchor.appendChild(btn);
+
+    const mainBtn = btn.querySelector(".tvgd-main-btn");
+    const menu = btn.querySelector(".tvgd-menu");
+    const options = btn.querySelectorAll(".tvgd-option");
+    let busy = false;
+
+    mainBtn.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
       if (busy) return;
-      menu.classList.remove("tvgd-open");
-
-      busy = true;
-      mainBtn.disabled = true;
-      options.forEach((o) => { o.disabled = true; });
-
-      const format = opt.getAttribute("data-format");
-      showToast(btn, format === "gif" ? "Converting to GIF…" : "Downloading…");
-      try {
-        const resp = await RUNTIME.runtime.sendMessage({
-          type: "DOWNLOAD_REQUEST",
-          tweetId,
-          format,
-        });
-        if (!resp?.ok) throw new Error(resp?.error || "Download failed");
-        showToast(btn, "Done!");
-      } catch (err) {
-        showToast(btn, `Error: ${err.message || err}`, true);
-      } finally {
-        busy = false;
-        mainBtn.disabled = false;
-        options.forEach((o) => { o.disabled = false; });
-      }
+      closeAllMenus(menu);
+      menu.classList.toggle("tvgd-open");
     });
-  });
+
+    options.forEach((opt) => {
+      opt.addEventListener("click", async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (busy) return;
+        menu.classList.remove("tvgd-open");
+
+        busy = true;
+        mainBtn.disabled = true;
+        options.forEach((o) => { o.disabled = true; });
+
+        const format = opt.getAttribute("data-format");
+        const requestId = `tvgd_${Date.now()}_${nextRequestSeq++}`;
+        showToast(btn, format === "gif" ? "Preparing GIF…" : "Downloading…", { persistent: true });
+
+        activeProgressHandlers.set(requestId, (text) => {
+          showToast(btn, text, { persistent: true });
+        });
+
+        try {
+          const resp = await RUNTIME.runtime.sendMessage({
+            type: "DOWNLOAD_REQUEST",
+            tweetId,
+            format,
+            mediaIndex,
+            requestId,
+          });
+          if (!resp?.ok) throw new Error(resp?.error || "Download failed");
+          showToast(btn, "Done!");
+        } catch (err) {
+          showToast(btn, `Error: ${err.message || err}`, { isError: true });
+        } finally {
+          activeProgressHandlers.delete(requestId);
+          busy = false;
+          mainBtn.disabled = false;
+          options.forEach((o) => { o.disabled = false; });
+        }
+      });
+    });
+  }
 }
 
 document.addEventListener("click", () => closeAllMenus());
@@ -130,7 +171,7 @@ function scheduleScan() {
   scanScheduled = true;
   requestAnimationFrame(() => {
     scanScheduled = false;
-    document.querySelectorAll('article[data-testid="tweet"]').forEach(attachButton);
+    document.querySelectorAll('article[data-testid="tweet"]').forEach(attachButtons);
   });
 }
 

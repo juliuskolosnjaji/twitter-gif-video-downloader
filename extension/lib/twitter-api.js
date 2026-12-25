@@ -9,9 +9,45 @@ function computeToken(tweetId) {
   return (n * Math.PI).toString(36).replace(/(0+|\.)/g, "");
 }
 
+const RETRYABLE_STATUSES = new Set([429, 500, 502, 503, 504]);
+
+function delay(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function fetchWithRetry(url, maxRetries = 2) {
+  let lastError;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      const res = await fetch(url, { credentials: "omit" });
+      if (res.ok || !RETRYABLE_STATUSES.has(res.status) || attempt === maxRetries) {
+        return res;
+      }
+    } catch (err) {
+      lastError = err;
+      if (attempt === maxRetries) throw err;
+    }
+    await delay(400 * (attempt + 1));
+  }
+  throw lastError || new Error("Network error contacting Twitter syndication API.");
+}
+
+function formatApiError(status) {
+  if (status === 404) return "Tweet not found (deleted or from a protected account).";
+  if (status === 429) return "Twitter rate-limited the request. Wait a moment and try again.";
+  if (status === 401 || status === 403) return "This tweet is private or requires login.";
+  return `Twitter syndication API returned ${status}.`;
+}
+
+function extractAuthorHandle(data) {
+  const handle = data?.user?.screen_name;
+  return typeof handle === "string" && /^[A-Za-z0-9_]{1,30}$/.test(handle) ? handle : null;
+}
+
 function extractItemsFromTweet(data) {
   if (!data || typeof data !== "object") return [];
 
+  const authorHandle = extractAuthorHandle(data);
   const items = [];
   const seenUrls = new Set();
 
@@ -30,6 +66,7 @@ function extractItemsFromTweet(data) {
 
       items.push({
         isGif: type === "animated_gif",
+        authorHandle,
         width: media.original_info?.width || media.video_info?.aspect_ratio?.[0] || null,
         height: media.original_info?.height || media.video_info?.aspect_ratio?.[1] || null,
         variants,
@@ -49,6 +86,7 @@ function extractItemsFromTweet(data) {
       seenUrls.add(variants[0].url);
       items.push({
         isGif: data.video.contentType === "gif" || data.video.type === "animated_gif",
+        authorHandle,
         width: data.video.aspectRatio?.[0] || null,
         height: data.video.aspectRatio?.[1] || null,
         variants,
@@ -66,11 +104,15 @@ export async function fetchTweetMedia(tweetId) {
 
   const token = computeToken(tweetId);
   const url = `https://cdn.syndication.twimg.com/tweet-result?id=${tweetId}&token=${token}`;
-  const res = await fetch(url, { credentials: "omit" });
+  const res = await fetchWithRetry(url);
   if (!res.ok) {
-    throw new Error(`Twitter syndication API returned ${res.status}`);
+    throw new Error(formatApiError(res.status));
   }
   const data = await res.json();
+
+  if (data?.__typename === "TweetTombstone" || data?.tombstone) {
+    throw new Error("This tweet is unavailable or from a protected account.");
+  }
 
   let items = extractItemsFromTweet(data);
   if (!items.length && data?.quoted_tweet) {
@@ -78,7 +120,7 @@ export async function fetchTweetMedia(tweetId) {
   }
 
   if (!items.length) {
-    throw new Error("No video/GIF media found on this tweet.");
+    throw new Error("No video or GIF found on this tweet.");
   }
   return items;
 }
