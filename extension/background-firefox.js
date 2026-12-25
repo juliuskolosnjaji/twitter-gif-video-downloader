@@ -5,12 +5,23 @@ import { convertMp4UrlToGif } from "./lib/video-to-gif.js";
 // service worker), so GIF conversion can happen right here without an
 // offscreen document.
 
+const pendingBlobUrls = new Map();
+
+browser.downloads.onChanged.addListener((delta) => {
+  const url = pendingBlobUrls.get(delta.id);
+  if (!url) return;
+  if (delta.state?.current === "complete" || delta.state?.current === "interrupted" || delta.error) {
+    pendingBlobUrls.delete(delta.id);
+    URL.revokeObjectURL(url);
+  }
+});
+
 function safeFilename(name) {
   return name.replace(/[\\/:*?"<>|]/g, "_").slice(0, 120);
 }
 
 browser.runtime.onMessage.addListener((msg, sender) => {
-  if (msg.type !== "DOWNLOAD_REQUEST") return;
+  if (msg?.type !== "DOWNLOAD_REQUEST") return;
   return handleDownload(msg);
 });
 
@@ -33,18 +44,24 @@ async function handleDownload({ tweetId, format }) {
     if (format === "gif") {
       const blob = await convertMp4UrlToGif(mp4Url);
       const url = URL.createObjectURL(blob);
-      const downloadId = await browser.downloads.download({
-        url,
-        filename: `${safeFilename(baseName)}.gif`,
-        saveAs: false,
-      });
-      const listener = (delta) => {
-        if (delta.id === downloadId && (delta.state?.current === "complete" || delta.error)) {
-          browser.downloads.onChanged.removeListener(listener);
-          URL.revokeObjectURL(url);
-        }
-      };
-      browser.downloads.onChanged.addListener(listener);
+      let downloadId;
+      try {
+        downloadId = await browser.downloads.download({
+          url,
+          filename: `${safeFilename(baseName)}.gif`,
+          saveAs: false,
+        });
+      } catch (err) {
+        URL.revokeObjectURL(url);
+        throw err;
+      }
+
+      pendingBlobUrls.set(downloadId, url);
+      const [item] = await browser.downloads.search({ id: downloadId });
+      if (item && (item.state === "complete" || item.state === "interrupted")) {
+        pendingBlobUrls.delete(downloadId);
+        URL.revokeObjectURL(url);
+      }
       return { ok: true };
     }
 

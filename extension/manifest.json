@@ -3,7 +3,7 @@
   "name": "Twitter/X Video & GIF Downloader",
   "version": "1.0.1",
   "description": "Download any video or GIF from Twitter/X as MP4 or as a real animated GIF.",
-  "permissions": ["downloads", "storage", "offscreen"],
+  "permissions": ["downloads", "offscreen"],
   "host_permissions": [
     "https://twitter.com/*",
     "https://x.com/*",

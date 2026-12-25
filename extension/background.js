@@ -1,32 +1,63 @@
 import { fetchTweetMedia, bestMp4Url } from "./lib/twitter-api.js";
 
-let offscreenReady = null;
+let creatingOffscreen = null;
+const pendingBlobUrls = new Map();
 
 async function ensureOffscreen() {
-  if (offscreenReady) return offscreenReady;
-  offscreenReady = (async () => {
-    const existing = await chrome.runtime.getContexts?.({
-      contextTypes: ["OFFSCREEN_DOCUMENT"],
-    });
-    if (existing && existing.length > 0) return;
-    await chrome.offscreen.createDocument({
-      url: "offscreen.html",
-      reasons: ["BLOBS"],
-      justification: "Decode video frames on a canvas to build an animated GIF.",
-    });
-  })();
-  return offscreenReady;
+  const existing = await chrome.runtime.getContexts?.({
+    contextTypes: ["OFFSCREEN_DOCUMENT"],
+  });
+  if (existing && existing.length > 0) return;
+
+  if (creatingOffscreen) {
+    await creatingOffscreen;
+    return;
+  }
+
+  creatingOffscreen = chrome.offscreen.createDocument({
+    url: "offscreen.html",
+    reasons: ["BLOBS"],
+    justification: "Decode video frames on a canvas to build an animated GIF.",
+  });
+
+  try {
+    await creatingOffscreen;
+  } finally {
+    creatingOffscreen = null;
+  }
 }
+
+async function revokeOffscreenBlobUrl(url) {
+  try {
+    await chrome.runtime.sendMessage({ type: "REVOKE_BLOB_URL", url });
+  } catch {
+    // Offscreen document may already be closed, which automatically frees its blob URLs.
+  }
+}
+
+chrome.downloads.onChanged.addListener((delta) => {
+  const url = pendingBlobUrls.get(delta.id);
+  if (!url) return;
+  if (delta.state?.current === "complete" || delta.state?.current === "interrupted" || delta.error) {
+    pendingBlobUrls.delete(delta.id);
+    revokeOffscreenBlobUrl(url);
+  }
+});
 
 function safeFilename(name) {
   return name.replace(/[\\/:*?"<>|]/g, "_").slice(0, 120);
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-  if (msg.type === "DOWNLOAD_REQUEST") {
-    handleDownload(msg, sender).then(sendResponse).catch((err) => {
-      sendResponse({ ok: false, error: String(err.message || err) });
-    });
+  if (msg?.type === "DOWNLOAD_REQUEST") {
+    (async () => {
+      try {
+        const result = await handleDownload(msg, sender);
+        sendResponse(result);
+      } catch (err) {
+        sendResponse({ ok: false, error: String(err.message || err) });
+      }
+    })();
     return true; // async response
   }
 });
@@ -52,13 +83,28 @@ async function handleDownload({ tweetId, format }, sender) {
       type: "CONVERT_TO_GIF",
       mp4Url,
     });
-    if (!resp?.ok) throw new Error(resp?.error || "GIF conversion failed");
+    if (!resp?.ok || !resp.blobUrl) {
+      throw new Error(resp?.error || "GIF conversion failed");
+    }
 
-    await chrome.downloads.download({
-      url: resp.dataUrl,
-      filename: `${safeFilename(baseName)}.gif`,
-      saveAs: false,
-    });
+    let downloadId;
+    try {
+      downloadId = await chrome.downloads.download({
+        url: resp.blobUrl,
+        filename: `${safeFilename(baseName)}.gif`,
+        saveAs: false,
+      });
+    } catch (err) {
+      await revokeOffscreenBlobUrl(resp.blobUrl);
+      throw err;
+    }
+
+    pendingBlobUrls.set(downloadId, resp.blobUrl);
+    const [item] = await chrome.downloads.search({ id: downloadId });
+    if (item && (item.state === "complete" || item.state === "interrupted")) {
+      pendingBlobUrls.delete(downloadId);
+      await revokeOffscreenBlobUrl(resp.blobUrl);
+    }
     return { ok: true };
   }
 

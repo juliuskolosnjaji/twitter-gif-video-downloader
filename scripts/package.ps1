@@ -24,7 +24,7 @@ Compress-Archive -Path "$DistDir\chrome\*" -DestinationPath $chromeZip -Force
 
 # --- Firefox package (no offscreen doc, uses background-firefox.js) ---
 foreach ($f in $commonFiles) {
-    if ($f -eq "offscreen.html" -or $f -eq "offscreen.js") { continue }
+    if ($f -eq "background.js" -or $f -eq "offscreen.html" -or $f -eq "offscreen.js") { continue }
     Copy-Item -Recurse (Join-Path $SrcDir $f) "$DistDir\firefox\"
 }
 Copy-Item (Join-Path $SrcDir "background-firefox.js") "$DistDir\firefox\background-firefox.js"

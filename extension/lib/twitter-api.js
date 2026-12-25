@@ -9,17 +9,61 @@ function computeToken(tweetId) {
   return (n * Math.PI).toString(36).replace(/(0+|\.)/g, "");
 }
 
-function pickMediaList(data) {
-  const list = [];
-  if (Array.isArray(data?.mediaDetails)) list.push(...data.mediaDetails);
-  if (data?.video) list.push(data.video);
-  if (data?.mediaDetails === undefined && data?.photos) {
-    // photo-only tweet, nothing video/gif to grab
+function extractItemsFromTweet(data) {
+  if (!data || typeof data !== "object") return [];
+
+  const items = [];
+  const seenUrls = new Set();
+
+  if (Array.isArray(data.mediaDetails)) {
+    for (const media of data.mediaDetails) {
+      const type = media.type || media.video_info?.type;
+      if (type !== "video" && type !== "animated_gif" && !media.video_info) continue;
+
+      const variants = (media.video_info?.variants || [])
+        .filter((v) => v.content_type === "video/mp4" && v.url)
+        .sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0))
+        .map((v) => ({ url: v.url, bitrate: v.bitrate || 0 }));
+
+      if (!variants.length || seenUrls.has(variants[0].url)) continue;
+      seenUrls.add(variants[0].url);
+
+      items.push({
+        isGif: type === "animated_gif",
+        width: media.original_info?.width || media.video_info?.aspect_ratio?.[0] || null,
+        height: media.original_info?.height || media.video_info?.aspect_ratio?.[1] || null,
+        variants,
+      });
+    }
   }
-  return list;
+
+  // Fallback for syndication's top-level `data.video` shape, where variants
+  // use `{ type: "video/mp4", src: "..." }` instead of `video_info.variants`.
+  if (data.video && Array.isArray(data.video.variants)) {
+    const variants = data.video.variants
+      .filter((v) => (v.type === "video/mp4" || v.content_type === "video/mp4") && (v.src || v.url))
+      .map((v) => ({ url: v.src || v.url, bitrate: v.bitrate || 0 }))
+      .sort((a, b) => b.bitrate - a.bitrate);
+
+    if (variants.length && !seenUrls.has(variants[0].url)) {
+      seenUrls.add(variants[0].url);
+      items.push({
+        isGif: data.video.contentType === "gif" || data.video.type === "animated_gif",
+        width: data.video.aspectRatio?.[0] || null,
+        height: data.video.aspectRatio?.[1] || null,
+        variants,
+      });
+    }
+  }
+
+  return items;
 }
 
 export async function fetchTweetMedia(tweetId) {
+  if (!/^\d+$/.test(String(tweetId))) {
+    throw new Error("Invalid tweet ID.");
+  }
+
   const token = computeToken(tweetId);
   const url = `https://cdn.syndication.twimg.com/tweet-result?id=${tweetId}&token=${token}`;
   const res = await fetch(url, { credentials: "omit" });
@@ -27,25 +71,10 @@ export async function fetchTweetMedia(tweetId) {
     throw new Error(`Twitter syndication API returned ${res.status}`);
   }
   const data = await res.json();
-  const mediaList = pickMediaList(data);
 
-  const items = [];
-  for (const media of mediaList) {
-    const type = media.type || media.video_info?.type;
-    if (type !== "video" && type !== "animated_gif" && !media.video_info) continue;
-
-    const variants = (media.video_info?.variants || [])
-      .filter((v) => v.content_type === "video/mp4" && v.url)
-      .sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
-
-    if (!variants.length) continue;
-
-    items.push({
-      isGif: type === "animated_gif",
-      width: media.original_info?.width || media.video_info?.aspect_ratio?.[0] || null,
-      height: media.original_info?.height || media.video_info?.aspect_ratio?.[1] || null,
-      variants: variants.map((v) => ({ url: v.url, bitrate: v.bitrate || 0 })),
-    });
+  let items = extractItemsFromTweet(data);
+  if (!items.length && data?.quoted_tweet) {
+    items = extractItemsFromTweet(data.quoted_tweet);
   }
 
   if (!items.length) {
@@ -55,5 +84,8 @@ export async function fetchTweetMedia(tweetId) {
 }
 
 export function bestMp4Url(mediaItem) {
+  if (!mediaItem?.variants?.length) {
+    throw new Error("No MP4 variant available for this media item.");
+  }
   return mediaItem.variants[0].url;
 }

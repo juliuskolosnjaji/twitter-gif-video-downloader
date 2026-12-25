@@ -20,8 +20,14 @@
   justify-content: center;
 }
 
-.tvgd-main-btn:hover {
+.tvgd-main-btn:hover:not(:disabled) {
   background: rgba(29, 155, 240, 0.9);
+}
+
+.tvgd-main-btn:disabled,
+.tvgd-option:disabled {
+  opacity: 0.6;
+  cursor: wait;
 }
 
 .tvgd-menu {

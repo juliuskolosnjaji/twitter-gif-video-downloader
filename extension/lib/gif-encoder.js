@@ -9,20 +9,13 @@
 
 function medianCutPalette(samples, maxColors) {
   // samples: Uint8ClampedArray of RGBA, we only read R,G,B
-  let boxes = [buildBox(samples, 0, samples.length / 4)];
-
-  function buildBox(px, start, count) {
-    let rMin = 255, rMax = 0, gMin = 255, gMax = 0, bMin = 255, bMax = 0;
-    const indices = [];
-    for (let i = start; i < start + count; i++) {
-      indices.push(i);
-    }
-    return { pixels: px, indices, rMin, rMax, gMin, gMax, bMin, bMax };
+  const pixelCount = samples.length / 4;
+  if (pixelCount === 0) {
+    return Array.from({ length: maxColors }, () => [0, 0, 0]);
   }
 
-  // Rebuild using an index array over all pixels so we can split boxes.
-  const allIdx = [];
-  for (let i = 0; i < samples.length / 4; i++) allIdx.push(i);
+  const allIdx = new Array(pixelCount);
+  for (let i = 0; i < pixelCount; i++) allIdx[i] = i;
 
   function boxStats(idx) {
     let rMin = 255, rMax = 0, gMin = 255, gMax = 0, bMin = 255, bMax = 0;
@@ -166,12 +159,19 @@ function lzwEncode(indices, minCodeSize) {
 }
 
 function packSubBlocks(bytes) {
-  const out = [];
+  const numFull = Math.floor(bytes.length / 255);
+  const rem = bytes.length % 255;
+  const totalLen = bytes.length + numFull + (rem > 0 ? 1 : 0) + 1;
+  const out = new Uint8Array(totalLen);
+  let dst = 0;
   for (let i = 0; i < bytes.length; i += 255) {
-    const chunk = bytes.slice(i, i + 255);
-    out.push(chunk.length, ...chunk);
+    const len = Math.min(255, bytes.length - i);
+    out[dst++] = len;
+    for (let j = 0; j < len; j++) {
+      out[dst++] = bytes[i + j];
+    }
   }
-  out.push(0);
+  out[dst] = 0;
   return out;
 }
 
@@ -180,6 +180,13 @@ function writeUint16LE(arr, v) {
 }
 
 export function encodeGif({ width, height, frames, maxColors = 256, loop = true }) {
+  if (!frames || frames.length === 0) {
+    throw new Error("Cannot encode GIF with no frames.");
+  }
+  if (!width || !height || width > 65535 || height > 65535) {
+    throw new Error(`Invalid GIF dimensions: ${width}x${height}`);
+  }
+
   // Sample pixels across frames for palette building (cap sample size for speed).
   const sampleFrames = frames.filter((_, i) => i % Math.max(1, Math.floor(frames.length / 6)) === 0);
   let sampleCount = 0;
@@ -198,50 +205,69 @@ export function encodeGif({ width, height, frames, maxColors = 256, loop = true 
   const bits = Math.max(2, Math.ceil(Math.log2(palette.length)));
   const tableSize = 1 << bits;
 
-  const out = [];
+  const chunks = [];
+  let totalBytes = 0;
+  function pushChunk(arr) {
+    const u8 = arr instanceof Uint8Array ? arr : Uint8Array.from(arr);
+    chunks.push(u8);
+    totalBytes += u8.length;
+  }
+
+  const header = [];
   // Header
-  out.push(0x47, 0x49, 0x46, 0x38, 0x39, 0x61); // GIF89a
-  writeUint16LE(out, width);
-  writeUint16LE(out, height);
-  out.push(0xf0 | (bits - 1)); // global color table flag + size
-  out.push(0); // background color index
-  out.push(0); // pixel aspect ratio
+  header.push(0x47, 0x49, 0x46, 0x38, 0x39, 0x61); // GIF89a
+  writeUint16LE(header, width);
+  writeUint16LE(header, height);
+  header.push(0xf0 | (bits - 1)); // global color table flag + size
+  header.push(0); // background color index
+  header.push(0); // pixel aspect ratio
 
   for (let i = 0; i < tableSize; i++) {
     const c = palette[i] || [0, 0, 0];
-    out.push(c[0], c[1], c[2]);
+    header.push(c[0], c[1], c[2]);
   }
 
   if (loop) {
-    out.push(0x21, 0xff, 0x0b);
-    out.push(...Array.from("NETSCAPE2.0", (c) => c.charCodeAt(0)));
-    out.push(3, 1, 0, 0, 0);
+    header.push(0x21, 0xff, 0x0b);
+    header.push(...Array.from("NETSCAPE2.0", (c) => c.charCodeAt(0)));
+    header.push(3, 1, 0, 0, 0);
   }
+  pushChunk(header);
+
+  const minCodeSize = Math.max(2, bits);
 
   for (const frame of frames) {
     const indices = quantizeFrame(frame.data, LUT);
 
+    const frameHeader = [];
     // Graphic Control Extension
-    out.push(0x21, 0xf9, 4);
-    out.push(0x04); // disposal: restore to background not needed; use "do not dispose"->1? use 4? keep simple: 0x00
-    writeUint16LE(out, Math.max(2, frame.delayCs || 4));
-    out.push(0); // transparent color index (unused)
-    out.push(0);
+    frameHeader.push(0x21, 0xf9, 4);
+    frameHeader.push(0x04); // disposal method 1: do not dispose (opaque full frames)
+    writeUint16LE(frameHeader, Math.max(2, frame.delayCs || 4));
+    frameHeader.push(0); // transparent color index (unused)
+    frameHeader.push(0);
 
     // Image Descriptor
-    out.push(0x2c);
-    writeUint16LE(out, 0);
-    writeUint16LE(out, 0);
-    writeUint16LE(out, width);
-    writeUint16LE(out, height);
-    out.push(0); // no local color table
+    frameHeader.push(0x2c);
+    writeUint16LE(frameHeader, 0);
+    writeUint16LE(frameHeader, 0);
+    writeUint16LE(frameHeader, width);
+    writeUint16LE(frameHeader, height);
+    frameHeader.push(0); // no local color table
+    frameHeader.push(minCodeSize);
+    pushChunk(frameHeader);
 
-    const minCodeSize = Math.max(2, bits);
-    out.push(minCodeSize);
     const lzwBytes = lzwEncode(indices, minCodeSize);
-    out.push(...packSubBlocks(lzwBytes));
+    pushChunk(packSubBlocks(lzwBytes));
   }
 
-  out.push(0x3b); // trailer
-  return new Uint8Array(out);
+  pushChunk([0x3b]); // trailer
+
+  const result = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    result.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return result;
 }
